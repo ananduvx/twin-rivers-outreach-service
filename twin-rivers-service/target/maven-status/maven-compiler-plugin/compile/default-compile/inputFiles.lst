@@ -1,0 +1,12 @@
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/TwinRiversApplication.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/api/AdminController.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/api/ApiController.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/domain/ClaimEvent.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/domain/IngestRun.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/domain/Member.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/domain/OutreachOutcome.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/repo/ClaimRepository.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/repo/IngestRunRepository.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/repo/MemberRepository.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/repo/OutcomeRepository.java
+/Users/anand/Downloads/twin-rivers-service/src/main/java/com/twinrivers/service/IngestService.java
