@@ -1,0 +1,169 @@
+{
+  "apiVersion": "2.0",
+  "page": 1,
+  "nextPage": null,
+  "data": [
+    {
+      "memberId": "SYN-M-136734",
+      "name": {
+        "given": "Ilse",
+        "family": "Varga"
+      },
+      "language": "en",
+      "contact": {
+        "phone": "+1-503-555-0141"
+      },
+      "assignment": {
+        "careManager": "Engström K."
+      },
+      "riskTier": 4,
+      "openGaps": [
+        "CBP",
+        "COL-E"
+      ],
+      "lastContact": {
+        "at": "2026-10-02T15:10:00Z",
+        "outcome": "no_answer"
+      },
+      "consent": {
+        "outreach": {
+          "status": "revoked",
+          "recordedAt": "2026-12-26T18:04:00Z"
+        }
+      },
+      "enrollment": {
+        "status": "active"
+      },
+      "sourceUpdatedAt": "2026-12-26T18:04:00Z"
+    },
+    {
+      "memberId": "SYN-M-598319",
+      "name": {
+        "given": "Tomas",
+        "family": "Reyes"
+      },
+      "language": "es",
+      "contact": {
+        "phone": "+1-206-555-0177"
+      },
+      "assignment": {
+        "careManager": "Engström K."
+      },
+      "riskTier": 3,
+      "openGaps": [
+        "CBP"
+      ],
+      "lastContact": {
+        "at": "2026-11-14T09:30:00-08:00",
+        "outcome": "left_voicemail"
+      },
+      "consent": {
+        "outreach": {
+          "status": "granted",
+          "recordedAt": "2025-03-01T00:00:00Z"
+        }
+      },
+      "enrollment": {
+        "status": "active"
+      },
+      "sourceUpdatedAt": "2026-12-24T07:00:00Z"
+    },
+    {
+      "memberId": "SYN-M-412530",
+      "name": {
+        "given": "Ada",
+        "family": "Okafor"
+      },
+      "language": "en",
+      "contact": {
+        "phone": "+1-541-555-0102"
+      },
+      "assignment": {
+        "careManager": "Engström K."
+      },
+      "riskTier": 2,
+      "openGaps": [
+        "COL-E"
+      ],
+      "lastContact": {
+        "at": null,
+        "outcome": null
+      },
+      "consent": {
+        "outreach": {
+          "status": "granted",
+          "recordedAt": "2024-07-11T00:00:00Z"
+        }
+      },
+      "enrollment": {
+        "status": "active"
+      },
+      "sourceUpdatedAt": "2026-12-20T07:00:00Z"
+    },
+    {
+      "memberId": "syn-m-864073",
+      "name": {
+        "given": "Rune",
+        "family": "Halvorsen"
+      },
+      "language": "en",
+      "contact": {
+        "phone": "+1-360-555-0190"
+      },
+      "assignment": {
+        "careManager": "Engström K."
+      },
+      "riskTier": 3,
+      "openGaps": [
+        "CBP",
+        "COL-E"
+      ],
+      "lastContact": {
+        "at": "2026-09-30T12:00:00Z",
+        "outcome": "no_answer"
+      },
+      "consent": {
+        "outreach": {
+          "status": "granted",
+          "recordedAt": "2023-05-05T00:00:00Z"
+        }
+      },
+      "enrollment": {
+        "status": "active"
+      },
+      "sourceUpdatedAt": "2026-12-24T07:00:00Z"
+    },
+    {
+      "memberId": "SYN-M-700451",
+      "name": {
+        "given": "Lucia",
+        "family": "Moreno"
+      },
+      "language": "es",
+      "contact": {
+        "phone": "+1-503-555-0166"
+      },
+      "assignment": {
+        "careManager": "Gomez L."
+      },
+      "riskTier": 3,
+      "openGaps": [
+        "CBP"
+      ],
+      "lastContact": {
+        "at": "2026-08-19T16:45:00Z",
+        "outcome": "reached"
+      },
+      "consent": {
+        "outreach": {
+          "status": "granted",
+          "recordedAt": "2026-01-09T00:00:00Z"
+        }
+      },
+      "enrollment": {
+        "status": "active"
+      },
+      "sourceUpdatedAt": "2026-12-24T07:00:00Z"
+    }
+  ]
+}

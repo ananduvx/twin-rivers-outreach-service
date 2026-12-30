@@ -6,11 +6,11 @@ import java.time.Instant;
 
 @Entity
 @Table(
-    name = "ingest_runs",
-    indexes = @Index(
-        name = "idx_ingest_tenant_completed",
-        columnList = "tenant_id, completed_at"
-    )
+        name = "ingest_runs",
+        indexes = @Index(
+                name = "idx_ingest_tenant_completed",
+                columnList = "tenant_id, completed_at"
+        )
 )
 public class IngestRun {
     @Id

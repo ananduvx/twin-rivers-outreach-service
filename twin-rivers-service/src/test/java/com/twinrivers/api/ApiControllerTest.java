@@ -29,19 +29,20 @@ class ApiControllerTest {
         outcomes = mock(OutcomeRepository.class);
         controller = new ApiController(members, outcomes, mock(IngestService.class));
         var tenant = ApiController.class.getDeclaredField("tenant");
-        tenant.setAccessible(true); tenant.set(controller, "tenant-a");
+        tenant.setAccessible(true);
+        tenant.set(controller, "tenant-a");
     }
 
     @Test
     void lookupReturns404ForUnknownMember() {
-        when(members.findByTenantIdAndMemberKey("tenant-a", "missing")).thenReturn(Optional.empty());
+        when(members.findByTenantIdAndMemberKeyIgnoreCase("tenant-a", "missing")).thenReturn(Optional.empty());
         assertEquals(HttpStatus.NOT_FOUND, controller.member("missing").getStatusCode());
     }
 
     @Test
     void lookupReturnsMemberWhenFound() {
         Member member = activeMember("SYN-1");
-        when(members.findByTenantIdAndMemberKey("tenant-a", "SYN-1")).thenReturn(Optional.of(member));
+        when(members.findByTenantIdAndMemberKeyIgnoreCase("tenant-a", "SYN-1")).thenReturn(Optional.of(member));
         ResponseEntity<?> response = controller.member("SYN-1");
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertSame(member, response.getBody());
@@ -50,10 +51,12 @@ class ApiControllerTest {
     @Test
     void worklistExcludesOptedOutAndNonActiveMembers() {
         Member eligible = activeMember("A");
-        Member optedOut = activeMember("B"); optedOut.outreachOptOut = true;
-        Member pending = activeMember("C"); pending.enrollmentStatus = "pending";
+        Member optedOut = activeMember("B");
+        optedOut.outreachOptOut = true;
+        Member pending = activeMember("C");
+        pending.enrollmentStatus = "pending";
         when(members.findByTenantIdAndCareManagerIgnoreCase("tenant-a", "Chandra P."))
-            .thenReturn(List.of(eligible, optedOut, pending));
+                .thenReturn(List.of(eligible, optedOut, pending));
 
         List<Member> result = controller.worklist("Chandra P.");
 
@@ -62,44 +65,47 @@ class ApiControllerTest {
 
     @Test
     void worklistSortsHigherRiskFirst() {
-        Member low = activeMember("LOW"); low.riskTier = 1;
-        Member high = activeMember("HIGH"); high.riskTier = 3;
+        Member low = activeMember("LOW");
+        low.riskTier = 1;
+        Member high = activeMember("HIGH");
+        high.riskTier = 3;
         when(members.findByTenantIdAndCareManagerIgnoreCase("tenant-a", "Chandra P."))
-            .thenReturn(List.of(low, high));
+                .thenReturn(List.of(low, high));
 
         assertEquals(List.of("HIGH", "LOW"), controller.worklist("Chandra P.")
-            .stream().map(m -> m.memberKey).toList());
+                .stream().map(m -> m.memberKey).toList());
     }
 
     @Test
     void outcomeReturns404WhenMemberDoesNotExist() {
-        when(members.findByTenantIdAndMemberKey("tenant-a", "missing")).thenReturn(Optional.empty());
+        when(members.findByTenantIdAndMemberKeyIgnoreCase("tenant-a", "missing")).thenReturn(Optional.empty());
         assertEquals(HttpStatus.NOT_FOUND,
-            controller.outcome("missing", Map.of("outcome", "reached")).getStatusCode());
+                controller.outcome("missing", Map.of("outcome", "reached")).getStatusCode());
     }
 
     @Test
     void outcomeRejectsOptedOutMember() {
-        Member member = activeMember("SYN-1"); member.outreachOptOut = true;
-        when(members.findByTenantIdAndMemberKey("tenant-a", "SYN-1")).thenReturn(Optional.of(member));
+        Member member = activeMember("SYN-1");
+        member.outreachOptOut = true;
+        when(members.findByTenantIdAndMemberKeyIgnoreCase("tenant-a", "SYN-1")).thenReturn(Optional.of(member));
         assertEquals(HttpStatus.CONFLICT,
-            controller.outcome("SYN-1", Map.of("outcome", "reached")).getStatusCode());
+                controller.outcome("SYN-1", Map.of("outcome", "reached")).getStatusCode());
         verifyNoInteractions(outcomes);
     }
 
     @Test
     void outcomeRequiresNonBlankValue() {
-        when(members.findByTenantIdAndMemberKey("tenant-a", "SYN-1"))
-            .thenReturn(Optional.of(activeMember("SYN-1")));
+        when(members.findByTenantIdAndMemberKeyIgnoreCase("tenant-a", "SYN-1"))
+                .thenReturn(Optional.of(activeMember("SYN-1")));
         assertEquals(HttpStatus.BAD_REQUEST,
-            controller.outcome("SYN-1", Map.of("outcome", " ")).getStatusCode());
+                controller.outcome("SYN-1", Map.of("outcome", " ")).getStatusCode());
         verifyNoInteractions(outcomes);
     }
 
     @Test
     void validOutcomeIsPersistedAndUpdatesMemberContact() {
         Member member = activeMember("SYN-1");
-        when(members.findByTenantIdAndMemberKey("tenant-a", "SYN-1")).thenReturn(Optional.of(member));
+        when(members.findByTenantIdAndMemberKeyIgnoreCase("tenant-a", "SYN-1")).thenReturn(Optional.of(member));
         when(outcomes.save(any(OutreachOutcome.class))).thenAnswer(i -> i.getArgument(0));
 
         ResponseEntity<?> response = controller.outcome("SYN-1", Map.of("outcome", " reached ", "actor", "agent-1"));
@@ -112,8 +118,13 @@ class ApiControllerTest {
     }
 
     private Member activeMember(String key) {
-        Member m = new Member(); m.tenantId = "tenant-a"; m.memberKey = key;
-        m.careManager = "Chandra P."; m.riskTier = 2; m.openGaps = "[\"CBP\"]";
-        m.enrollmentStatus = "active"; return m;
+        Member m = new Member();
+        m.tenantId = "tenant-a";
+        m.memberKey = key;
+        m.careManager = "Chandra P.";
+        m.riskTier = 2;
+        m.openGaps = "[\"CBP\"]";
+        m.enrollmentStatus = "active";
+        return m;
     }
 }

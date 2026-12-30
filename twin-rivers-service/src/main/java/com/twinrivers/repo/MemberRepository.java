@@ -14,20 +14,23 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Page<Member> findByTenantId(String tenantId, Pageable pageable);
 
     Page<Member> findByTenantIdAndCareManagerIgnoreCase(
-        String tenantId, String careManager, Pageable pageable
+            String tenantId, String careManager, Pageable pageable
     );
 
     Page<Member> findByTenantIdAndRiskTier(
-        String tenantId, Integer riskTier, Pageable pageable
+            String tenantId, Integer riskTier, Pageable pageable
     );
 
     Page<Member> findByTenantIdAndCareManagerIgnoreCaseAndRiskTier(
-        String tenantId, String careManager, Integer riskTier, Pageable pageable
+            String tenantId, String careManager, Integer riskTier, Pageable pageable
     );
 
     List<Member> findByTenantIdAndCareManagerIgnoreCase(
-        String tenantId, String careManager
+            String tenantId, String careManager
     );
 
     long countByTenantId(String tenantId);
+
+    Optional<Member> findByTenantIdAndMemberKeyIgnoreCase(
+            String tenantId, String memberKey);
 }

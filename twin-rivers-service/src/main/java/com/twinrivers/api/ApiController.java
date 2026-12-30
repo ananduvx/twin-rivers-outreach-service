@@ -29,9 +29,9 @@ public class ApiController {
     private String tenant;
 
     public ApiController(
-        MemberRepository members,
-        OutcomeRepository outcomes,
-        IngestService ingest
+            MemberRepository members,
+            OutcomeRepository outcomes,
+            IngestService ingest
     ) {
         this.members = members;
         this.outcomes = outcomes;
@@ -40,31 +40,31 @@ public class ApiController {
 
     @GetMapping("/members/{memberKey}")
     public ResponseEntity<?> member(@PathVariable String memberKey) {
-        return members.findByTenantIdAndMemberKey(tenant, memberKey)
-            .<ResponseEntity<?>>map(ResponseEntity::ok)
-            .orElseGet(() -> ResponseEntity.notFound().build());
+        return members.findByTenantIdAndMemberKeyIgnoreCase(tenant, memberKey)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/members")
     public Page<Member> search(
-        @RequestParam(required = false) String careManager,
-        @RequestParam(required = false) Integer riskTier,
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "25") int size
+            @RequestParam(required = false) String careManager,
+            @RequestParam(required = false) Integer riskTier,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size
     ) {
         validatePage(page, size);
         PageRequest pageable = PageRequest.of(
-            page, size, Sort.by(Sort.Direction.ASC, "memberKey")
+                page, size, Sort.by(Sort.Direction.ASC, "memberKey")
         );
 
         if (careManager != null && !careManager.isBlank() && riskTier != null) {
             return members.findByTenantIdAndCareManagerIgnoreCaseAndRiskTier(
-                tenant, careManager.trim(), riskTier, pageable
+                    tenant, careManager.trim(), riskTier, pageable
             );
         }
         if (careManager != null && !careManager.isBlank()) {
             return members.findByTenantIdAndCareManagerIgnoreCase(
-                tenant, careManager.trim(), pageable
+                    tenant, careManager.trim(), pageable
             );
         }
         if (riskTier != null) {
@@ -76,43 +76,43 @@ public class ApiController {
     @GetMapping("/worklists/{careManager}")
     public List<Member> worklist(@PathVariable String careManager) {
         return members.findByTenantIdAndCareManagerIgnoreCase(tenant, careManager)
-            .stream()
-            .filter(m -> !m.outreachOptOut)
-            .filter(m -> !"deceased".equalsIgnoreCase(m.enrollmentStatus))
-            .filter(m -> "active".equalsIgnoreCase(m.enrollmentStatus))
-            .filter(m -> m.openGaps != null && !m.openGaps.isBlank()
-                && !"[]".equals(m.openGaps))
-            // Assumption: larger riskTier number means higher priority.
-            .sorted(Comparator
-                .comparing((Member m) -> m.riskTier,
-                    Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(m -> m.lastContactAt,
-                    Comparator.nullsFirst(Comparator.naturalOrder()))
-                .thenComparing(m -> m.memberKey))
-            .toList();
+                .stream()
+                .filter(m -> !m.outreachOptOut)
+                .filter(m -> !"deceased".equalsIgnoreCase(m.enrollmentStatus))
+                .filter(m -> "active".equalsIgnoreCase(m.enrollmentStatus))
+                .filter(m -> m.openGaps != null && !m.openGaps.isBlank()
+                        && !"[]".equals(m.openGaps))
+                // Assumption: larger riskTier number means higher priority.
+                .sorted(Comparator
+                        .comparing((Member m) -> m.riskTier,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(m -> m.lastContactAt,
+                                Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(m -> m.memberKey))
+                .toList();
     }
 
     @PostMapping("/members/{memberKey}/outcomes")
     @Transactional
     public ResponseEntity<?> outcome(
-        @PathVariable String memberKey,
-        @RequestBody Map<String, String> body
+            @PathVariable String memberKey,
+            @RequestBody Map<String, String> body
     ) {
-        Member member = members.findByTenantIdAndMemberKey(tenant, memberKey)
-            .orElse(null);
+        Member member = members.findByTenantIdAndMemberKeyIgnoreCase(tenant, memberKey)
+                .orElse(null);
 
         if (member == null) return ResponseEntity.notFound().build();
 
         if (member.outreachOptOut
-            || !"active".equalsIgnoreCase(member.enrollmentStatus)) {
+                || !"active".equalsIgnoreCase(member.enrollmentStatus)) {
             return ResponseEntity.status(409)
-                .body(Map.of("error", "member is not eligible for outreach"));
+                    .body(Map.of("error", "member is not eligible for outreach"));
         }
 
         String value = body.get("outcome");
         if (value == null || value.isBlank()) {
             return ResponseEntity.badRequest()
-                .body(Map.of("error", "outcome is required"));
+                    .body(Map.of("error", "outcome is required"));
         }
 
         OutreachOutcome saved = new OutreachOutcome();
@@ -140,7 +140,7 @@ public class ApiController {
     private void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException(
-                "page must be >= 0 and size must be between 1 and 100"
+                    "page must be >= 0 and size must be between 1 and 100"
             );
         }
     }

@@ -7,6 +7,6 @@ import java.util.Optional;
 
 public interface IngestRunRepository extends JpaRepository<IngestRun, Long> {
     Optional<IngestRun> findFirstByTenantIdAndStatusOrderByCompletedAtDesc(
-        String tenantId, String status
+            String tenantId, String status
     );
 }

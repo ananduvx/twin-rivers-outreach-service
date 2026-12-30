@@ -70,3 +70,19 @@ automated schema-v2 migration, advanced reversal model, or distributed queue in 
 ```bash
 mvn test
 ```
+
+IngestService.java Support both v1 and v2 records; implement timestamp precedence and merge logic.
+2 Member.java Preserve existing golden-record fields and add/update consent and source timestamp fields if missing.
+3 MemberRepository.java Normalize member IDs before lookup and prevent duplicate records.
+4 MemberMapper.java Map v2 nested JSON fields to your existing member model. Create this class if you don't already have
+one.
+5 IngestController.java Accept mixed v1/v2 ingestion without changing existing endpoints.
+6 WorklistService.java Ensure revoked/opted-out members are excluded from outreach.
+7 MemberResponse.java Keep existing API response structure backward compatible.
+Test classes to add or modify
+Test class What to test
+IngestServiceTest.java Timestamp precedence, mixed ingestion, idempotency.
+MemberMapperTest.java V2 nested-field mapping.
+ConsentOverrideTest.java Opt-out always wins.
+ApiControllerTest.java Existing API response compatibility.
+WorklistServiceTest.java Do-not-contact members excluded.

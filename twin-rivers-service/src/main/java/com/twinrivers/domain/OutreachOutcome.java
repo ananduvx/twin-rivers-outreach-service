@@ -6,11 +6,11 @@ import java.time.Instant;
 
 @Entity
 @Table(
-    name = "outreach_outcomes",
-    indexes = @Index(
-        name = "idx_outcome_tenant_member",
-        columnList = "tenant_id, member_key"
-    )
+        name = "outreach_outcomes",
+        indexes = @Index(
+                name = "idx_outcome_tenant_member",
+                columnList = "tenant_id, member_key"
+        )
 )
 public class OutreachOutcome {
     @Id

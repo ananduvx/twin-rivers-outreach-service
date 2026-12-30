@@ -1,3 +1,4 @@
+
 package com.twinrivers.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -21,15 +22,23 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @Service
 public class IngestService {
-    private static final Logger log = LoggerFactory.getLogger(IngestService.class);
-    private static final Set<String> SUPPORTED_GAPS = Set.of("CBP", "COL-E");
-    private static final Set<String> TRUE_VALUES = Set.of("y", "yes", "true", "1");
+
+    private static final Logger log =
+            LoggerFactory.getLogger(IngestService.class);
+
+    private static final Set<String> SUPPORTED_GAPS =
+            Set.of("CBP", "COL-E");
+
+    private static final Set<String> TRUE_VALUES =
+            Set.of("y", "yes", "true", "1", "opted_out");
+
+    private static final Instant V1_EXPORT_TIME =
+            Instant.parse("2026-12-22T00:00:00Z");
 
     private final ObjectMapper mapper;
     private final MemberRepository members;
@@ -43,11 +52,10 @@ public class IngestService {
     private String dataDir;
 
     public IngestService(
-        ObjectMapper mapper,
-        MemberRepository members,
-        ClaimRepository claims,
-        IngestRunRepository runs
-    ) {
+            ObjectMapper mapper,
+            MemberRepository members,
+            ClaimRepository claims,
+            IngestRunRepository runs) {
         this.mapper = mapper;
         this.members = members;
         this.claims = claims;
@@ -56,7 +64,9 @@ public class IngestService {
 
     @Transactional
     public Map<String, Object> ingest() throws Exception {
+
         Instant started = Instant.now();
+
         IngestRun run = new IngestRun();
         run.tenantId = tenant;
         run.status = "RUNNING";
@@ -66,107 +76,141 @@ public class IngestService {
         int read = 0, inserted = 0, updated = 0, unchanged = 0;
         int claimRead = 0, claimInserted = 0, gapsClosed = 0;
 
+        // Ingest V1 pages.
         for (int page = 1; page <= 5; page++) {
             Path file = Path.of(dataDir, "members_page_" + page + ".json");
+
+            if (!Files.exists(file)) {
+                continue;
+            }
+
             JsonNode root = mapper.readTree(Files.readString(file));
-            Instant snapshotAt = parseSnapshotDate(root.path("snapshot_date").asText(null));
             JsonNode data = root.path("data");
 
             if (!data.isArray()) {
-                throw new IllegalStateException("Invalid member page: " + page);
+                throw new IllegalStateException(
+                        "Invalid V1 member page: " + page);
             }
 
-            for (JsonNode n : data) {
+            for (JsonNode node : data) {
                 read++;
-                String key = requiredText(n, "member_key");
 
-                Member member = members.findByTenantIdAndMemberKey(tenant, key)
-                    .orElseGet(() -> {
-                        Member m = new Member();
-                        m.tenantId = tenant;
-                        m.memberKey = key;
-                        return m;
-                    });
+                MemberResult result =
+                        mergeMember(node, false, V1_EXPORT_TIME);
 
-                boolean fresh = member.id == null;
-                String payload = n.toString();
-                boolean shouldUpdate = fresh;
-
-                if (!fresh && snapshotAt != null) {
-                    if (member.sourceEventAt == null
-                        || snapshotAt.isAfter(member.sourceEventAt)) {
-                        shouldUpdate = true;
-                    } else if (snapshotAt.equals(member.sourceEventAt)) {
-                        if (!payload.equals(member.sourcePayload)) {
-                            throw new IllegalStateException(
-                                "Conflicting member payloads for the same snapshot: " + key
-                            );
-                        }
-                    }
-                }
-
-                // If the source provides no snapshot date, never overwrite an existing row
-                // based only on arrival order.
-                if (!shouldUpdate) {
-                    unchanged++;
-                    continue;
-                }
-
-                member.firstName = n.path("first_name").asText(null);
-                member.lastName = n.path("last_name").asText(null);
-                member.sex = n.path("sex").asText(null);
-                member.birthYear = n.path("birth_year").isNumber()
-                    ? n.path("birth_year").asInt() : null;
-                member.preferredLanguage = n.path("preferred_language").asText(null);
-                member.phone = n.path("phone").asText(null);
-                member.careManager = n.path("care_manager").asText(null);
-                member.riskTier = n.path("risk_tier").isNumber()
-                    ? n.path("risk_tier").asInt() : null;
-                member.openGaps = mapper.writeValueAsString(n.path("open_gaps"));
-
-                // Business timestamp: do not substitute the export snapshot date here.
-                member.lastContactAt = parseInstant(
-                    n.path("last_contact_at").asText(null)
-                );
-                member.lastContactOutcome =
-                    n.path("last_contact_outcome").asText(null);
-                member.outreachOptOut =
-                    isOptedOut(n.path("outreach_opt_out").asText(""));
-                member.enrollmentStatus =
-                    n.path("enrollment_status").asText("pending");
-
-                member.sourceEventAt = snapshotAt;
-                member.sourcePayload = payload;
-                member.ingestedAt = Instant.now();
-                member.updatedAt = Instant.now();
-
-                members.save(member);
-                if (fresh) inserted++; else updated++;
+                if (result == MemberResult.INSERTED) inserted++;
+                else if (result == MemberResult.UPDATED) updated++;
+                else unchanged++;
             }
         }
 
-        JsonNode claimRoot = mapper.readTree(
-            Files.readString(Path.of(dataDir, "recent_claims.json"))
-        );
-        if (!claimRoot.path("data").isArray()) {
-            throw new IllegalStateException("Invalid recent_claims.json");
+        // Ingest V2 pages and follow nextPage.
+        Path v2File = Path.of(dataDir, "members_v2_page_1.json");
+
+        if (Files.exists(v2File)) {
+            Set<String> visitedPages = new HashSet<>();
+            Path currentFile = v2File;
+            Path base = Path.of(dataDir).toAbsolutePath().normalize();
+
+            while (currentFile != null) {
+
+                currentFile = currentFile.toAbsolutePath().normalize();
+
+                if (!currentFile.startsWith(base)) {
+                    throw new IllegalArgumentException(
+                            "Invalid V2 page path");
+                }
+
+                if (!visitedPages.add(currentFile.toString())) {
+                    throw new IllegalStateException(
+                            "V2 pagination cycle detected");
+                }
+
+                JsonNode root =
+                        mapper.readTree(Files.readString(currentFile));
+
+                JsonNode data = root.path("data");
+
+                if (!data.isArray()) {
+                    throw new IllegalStateException(
+                            "Invalid V2 member page");
+                }
+
+                for (JsonNode node : data) {
+                    read++;
+
+                    Instant sourceAt =
+                            parseInstant(
+                                    node.path("sourceUpdatedAt").asText(null));
+
+                    if (sourceAt == null) {
+                        throw new IllegalArgumentException(
+                                "Missing V2 sourceUpdatedAt");
+                    }
+
+                    MemberResult result =
+                            mergeMember(node, true, sourceAt);
+
+                    if (result == MemberResult.INSERTED) inserted++;
+                    else if (result == MemberResult.UPDATED) updated++;
+                    else unchanged++;
+                }
+
+                JsonNode nextPage = root.path("nextPage");
+
+                if (nextPage.isMissingNode()
+                        || nextPage.isNull()
+                        || nextPage.asText().isBlank()) {
+                    break;
+                }
+
+                String next = nextPage.asText();
+
+                Path nextFile = base.resolve(next).normalize();
+
+                if (!nextFile.startsWith(base)) {
+                    throw new IllegalArgumentException(
+                            "Invalid V2 nextPage path");
+                }
+
+                if (!Files.exists(nextFile)) {
+                    throw new IllegalStateException(
+                            "Missing V2 next page: " + next);
+                }
+
+                currentFile = nextFile;
+            }
         }
 
-        for (JsonNode c : claimRoot.path("data")) {
+        // Ingest claims.
+        JsonNode claimRoot = mapper.readTree(
+                Files.readString(Path.of(dataDir, "recent_claims.json")));
+
+        if (!claimRoot.path("data").isArray()) {
+            throw new IllegalStateException(
+                    "Invalid recent_claims.json");
+        }
+
+        for (JsonNode claim : claimRoot.path("data")) {
             claimRead++;
-            String key = requiredText(c, "member_key");
-            String code = requiredText(c, "code");
-            String service = requiredText(c, "service_date");
-            String received = requiredText(c, "received_date");
-            String note = c.path("note").asText("");
+
+            String key =
+                    normalizeKey(requiredText(claim, "member_key"));
+            String code = requiredText(claim, "code");
+            String service = requiredText(claim, "service_date");
+            String received = requiredText(claim, "received_date");
+            String note = claim.path("note").asText("");
 
             LocalDate serviceDate = LocalDate.parse(service);
             LocalDate receivedDate = LocalDate.parse(received);
-            String fingerprint = sha256(
-                tenant + "|" + key + "|" + code + "|" + service + "|" + received + "|" + note
-            );
 
-            if (!claims.existsByTenantIdAndFingerprint(tenant, fingerprint)) {
+            String fingerprint = sha256(
+                    tenant + "|" + key + "|" + code + "|"
+                            + service + "|" + received + "|" + note);
+
+            if (!claims.existsByTenantIdAndFingerprint(
+                    tenant, fingerprint)) {
+
                 ClaimEvent event = new ClaimEvent();
                 event.tenantId = tenant;
                 event.fingerprint = fingerprint;
@@ -175,23 +219,23 @@ public class IngestService {
                 event.serviceDate = serviceDate;
                 event.receivedDate = receivedDate;
                 event.note = note;
-                event.reversal = note.toLowerCase(Locale.ROOT).contains("reversal");
+                event.reversal = note.toLowerCase(Locale.ROOT)
+                        .contains("reversal");
                 event.ingestedAt = Instant.now();
+
                 claims.save(event);
                 claimInserted++;
             }
 
-            // Only the two supported gap codes can be closed by this feed.
-            // Reversals are recorded but not applied without an original-claim reference.
             if (isGapClosure(note, code)) {
-                Member member = members.findByTenantIdAndMemberKey(tenant, key)
-                    .orElseThrow(() -> new IllegalStateException(
-                        "Claim references unknown member: " + key
-                    ));
+                Member member = members
+                        .findByTenantIdAndMemberKeyIgnoreCase(tenant, key)
+                        .orElseThrow(() -> new IllegalStateException(
+                                "Claim references unknown member: " + key));
 
                 List<String> gaps = readGaps(member.openGaps);
-                boolean removed = gaps.removeIf(g -> g.equalsIgnoreCase(code));
-                if (removed) {
+
+                if (gaps.removeIf(g -> g.equalsIgnoreCase(code))) {
                     member.openGaps = mapper.writeValueAsString(gaps);
                     member.updatedAt = Instant.now();
                     members.save(member);
@@ -212,65 +256,283 @@ public class IngestService {
         runs.save(run);
 
         log.info(
-            "Ingestion completed tenant={} membersRead={} membersInserted={} membersUpdated={} claimsRead={} claimsInserted={} gapsClosed={}",
-            tenant, read, inserted, updated, claimRead, claimInserted, gapsClosed
-        );
+                "Ingestion completed tenant={} read={} inserted={} updated={} unchanged={}",
+                tenant, read, inserted, updated, unchanged);
 
         return Map.of(
-            "tenantId", tenant,
-            "membersRead", read,
-            "membersInserted", inserted,
-            "membersUpdated", updated,
-            "membersUnchanged", unchanged,
-            "claimsRead", claimRead,
-            "claimsInserted", claimInserted,
-            "gapsClosed", gapsClosed
+                "tenantId", tenant,
+                "membersRead", read,
+                "membersInserted", inserted,
+                "membersUpdated", updated,
+                "membersUnchanged", unchanged,
+                "claimsRead", claimRead,
+                "claimsInserted", claimInserted,
+                "gapsClosed", gapsClosed
         );
+    }
+
+    private MemberResult mergeMember(
+            JsonNode node,
+            boolean v2,
+            Instant sourceAt) throws Exception {
+
+        String key = normalizeKey(
+                requiredText(node, v2 ? "memberId" : "member_key"));
+
+        Optional<Member> existing =
+                members.findByTenantIdAndMemberKeyIgnoreCase(tenant, key);
+
+        Member member = existing.orElseGet(() -> {
+            Member fresh = new Member();
+            fresh.tenantId = tenant;
+            fresh.memberKey = key;
+            return fresh;
+        });
+
+        boolean fresh = member.id == null;
+        String payload = node.toString();
+
+        boolean existingIsV2 =
+                !fresh && isV2Payload(member.sourcePayload);
+
+        boolean incomingIsOlder =
+                !fresh
+                        && member.sourceEventAt != null
+                        && sourceAt.isBefore(member.sourceEventAt);
+
+        boolean sameTimestamp =
+                !fresh
+                        && Objects.equals(sourceAt, member.sourceEventAt);
+
+        boolean samePayload =
+                sameTimestamp
+                        && Objects.equals(payload, member.sourcePayload);
+
+        // Ignore older source records. They must never overwrite newer data.
+        // Still process an incoming opt-out as a safety override.
+        boolean incomingOptOut = readOptOut(node, v2);
+
+        if (incomingIsOlder) {
+            if (incomingOptOut && !member.outreachOptOut) {
+                member.outreachOptOut = true;
+                member.updatedAt = Instant.now();
+                member.ingestedAt = Instant.now();
+                members.save(member);
+                return MemberResult.UPDATED;
+            }
+
+            return MemberResult.UNCHANGED;
+        }
+
+        // Same timestamp and same source version with different data is invalid.
+        if (sameTimestamp && !samePayload && v2 == existingIsV2) {
+            throw new IllegalStateException(
+                    "Conflicting member payloads for the same source timestamp: "
+                            + key);
+        }
+
+        // Newer timestamp wins. V2 wins equal timestamps against V1.
+        boolean shouldUpdate =
+                fresh
+                        || member.sourceEventAt == null
+                        || sourceAt.isAfter(member.sourceEventAt)
+                        || (sameTimestamp && v2 && !existingIsV2);
+
+        boolean existingOptOut = member.outreachOptOut;
+
+        if (!shouldUpdate && !incomingOptOut) {
+            return MemberResult.UNCHANGED;
+        }
+
+        if (shouldUpdate) {
+
+            if (v2) {
+                member.firstName = text(node, "name", "given");
+                member.lastName = text(node, "name", "family");
+                member.preferredLanguage =
+                        node.path("language").asText(null);
+                member.phone = text(node, "contact", "phone");
+                member.careManager =
+                        text(node, "assignment", "careManager");
+                member.riskTier = integer(node, "riskTier");
+                member.openGaps = json(node.path("openGaps"));
+
+                member.lastContactAt =
+                        parseInstant(text(node, "lastContact", "at"));
+
+                member.lastContactOutcome =
+                        text(node, "lastContact", "outcome");
+
+                member.enrollmentStatus =
+                        text(node, "enrollment", "status");
+
+                // Preserve sex and birthYear from the existing V1 record.
+
+            } else {
+                member.firstName =
+                        node.path("first_name").asText(null);
+                member.lastName =
+                        node.path("last_name").asText(null);
+                member.sex = node.path("sex").asText(null);
+                member.birthYear = integer(node, "birth_year");
+                member.preferredLanguage =
+                        node.path("preferred_language").asText(null);
+                member.phone = node.path("phone").asText(null);
+                member.careManager =
+                        node.path("care_manager").asText(null);
+                member.riskTier = integer(node, "risk_tier");
+                member.openGaps = json(node.path("open_gaps"));
+
+                member.lastContactAt =
+                        parseInstant(
+                                node.path("last_contact_at").asText(null));
+
+                member.lastContactOutcome =
+                        node.path("last_contact_outcome").asText(null);
+
+                member.enrollmentStatus =
+                        node.path("enrollment_status").asText("pending");
+            }
+
+            member.sourceEventAt = sourceAt;
+            member.sourcePayload = payload;
+        }
+
+        // An opt-out is permanent and cannot be reversed by a later grant.
+        if (incomingOptOut || existingOptOut) {
+            member.outreachOptOut = true;
+        }
+
+        if (v2) {
+            Instant consentAt = parseInstant(
+                    text(node, "consent", "outreach", "recordedAt"));
+
+            if (consentAt != null
+                    && (member.outreachConsentRecordedAt == null
+                    || consentAt.isAfter(
+                    member.outreachConsentRecordedAt))) {
+                member.outreachConsentRecordedAt = consentAt;
+            }
+        }
+
+        member.ingestedAt = Instant.now();
+        member.updatedAt = Instant.now();
+
+        members.save(member);
+
+        return fresh
+                ? MemberResult.INSERTED
+                : MemberResult.UPDATED;
+    }
+
+
+    private boolean isV2Payload(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return false;
+        }
+
+        try {
+            return mapper.readTree(payload).has("memberId");
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private boolean readOptOut(JsonNode node, boolean v2) {
+        if (v2) {
+            String status =
+                    text(node, "consent", "outreach", "status");
+
+            return "revoked".equalsIgnoreCase(status)
+                    || "opted_out".equalsIgnoreCase(status);
+        }
+
+        return isOptedOut(
+                node.path("outreach_opt_out").asText(""));
+    }
+
+    private String normalizeKey(String key) {
+        return key.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String text(JsonNode node, String... fields) {
+        JsonNode current = node;
+
+        for (String field : fields) {
+            current = current.path(field);
+        }
+
+        return current.isMissingNode() || current.isNull()
+                ? null : current.asText(null);
+    }
+
+    private Integer integer(JsonNode node, String field) {
+        return node.path(field).isNumber()
+                ? node.path(field).asInt() : null;
+    }
+
+    private String json(JsonNode node) throws Exception {
+        return node.isMissingNode() || node.isNull()
+                ? null : mapper.writeValueAsString(node);
     }
 
     private boolean isGapClosure(String note, String code) {
         return "closes_gap".equalsIgnoreCase(note.trim())
-            && SUPPORTED_GAPS.contains(code.toUpperCase(Locale.ROOT));
+                && SUPPORTED_GAPS.contains(
+                code.toUpperCase(Locale.ROOT));
     }
 
     private List<String> readGaps(String json) throws Exception {
         if (json == null || json.isBlank() || "null".equals(json)) {
             return new ArrayList<>();
         }
+
         String[] values = mapper.readValue(json, String[].class);
-        return new ArrayList<>(new LinkedHashSet<>(Arrays.asList(values)));
+
+        return new ArrayList<>(
+                new LinkedHashSet<>(Arrays.asList(values)));
     }
 
     private boolean isOptedOut(String value) {
         return value != null
-            && TRUE_VALUES.contains(value.trim().toLowerCase(Locale.ROOT));
+                && TRUE_VALUES.contains(
+                value.trim().toLowerCase(Locale.ROOT));
     }
 
     private Instant parseInstant(String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
         try {
             return OffsetDateTime.parse(value).toInstant();
         } catch (DateTimeParseException ex) {
-            throw new IllegalArgumentException("Invalid last_contact_at: " + value, ex);
+            throw new IllegalArgumentException(
+                    "Invalid timestamp: " + value, ex);
         }
-    }
-
-    private Instant parseSnapshotDate(String value) {
-        if (value == null || value.isBlank()) return null;
-        return LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant();
     }
 
     private String requiredText(JsonNode node, String field) {
         String value = node.path(field).asText(null);
+
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Missing required field: " + field);
+            throw new IllegalArgumentException(
+                    "Missing required field: " + field);
         }
+
         return value.trim();
     }
 
     private String sha256(String value) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256")
-            .digest(value.getBytes(StandardCharsets.UTF_8));
+                .digest(value.getBytes(StandardCharsets.UTF_8));
+
         return HexFormat.of().formatHex(digest);
+    }
+
+    private enum MemberResult {
+        INSERTED,
+        UPDATED,
+        UNCHANGED
     }
 }

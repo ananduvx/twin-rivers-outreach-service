@@ -7,15 +7,15 @@ import java.time.LocalDate;
 
 @Entity
 @Table(
-    name = "claim_events",
-    uniqueConstraints = @UniqueConstraint(
-        name = "uk_claim_tenant_fingerprint",
-        columnNames = {"tenant_id", "event_fingerprint"}
-    ),
-    indexes = @Index(
-        name = "idx_claim_tenant_member",
-        columnList = "tenant_id, member_key"
-    )
+        name = "claim_events",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_claim_tenant_fingerprint",
+                columnNames = {"tenant_id", "event_fingerprint"}
+        ),
+        indexes = @Index(
+                name = "idx_claim_tenant_member",
+                columnList = "tenant_id, member_key"
+        )
 )
 public class ClaimEvent {
     @Id

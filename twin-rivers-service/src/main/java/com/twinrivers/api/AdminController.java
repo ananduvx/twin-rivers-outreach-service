@@ -26,11 +26,11 @@ public class AdminController {
     private String tenant;
 
     public AdminController(
-        MemberRepository members,
-        ClaimRepository claims,
-        OutcomeRepository outcomes,
-        IngestRunRepository runs,
-        JdbcTemplate jdbc
+            MemberRepository members,
+            ClaimRepository claims,
+            OutcomeRepository outcomes,
+            IngestRunRepository runs,
+            JdbcTemplate jdbc
     ) {
         this.members = members;
         this.claims = claims;
@@ -55,14 +55,14 @@ public class AdminController {
         result.put("checkedAt", Instant.now().toString());
 
         IngestRun lastRun = runs
-            .findFirstByTenantIdAndStatusOrderByCompletedAtDesc(tenant, "SUCCESS")
-            .orElse(null);
+                .findFirstByTenantIdAndStatusOrderByCompletedAtDesc(tenant, "SUCCESS")
+                .orElse(null);
 
         result.put("lastIngestAt",
-            lastRun == null || lastRun.completedAt == null
-                ? null : lastRun.completedAt.toString());
+                lastRun == null || lastRun.completedAt == null
+                        ? null : lastRun.completedAt.toString());
         result.put("lastIngestStatus",
-            lastRun == null ? "NEVER_RUN" : lastRun.status);
+                lastRun == null ? "NEVER_RUN" : lastRun.status);
 
         return result;
     }
